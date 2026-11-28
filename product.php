@@ -1,29 +1,36 @@
 <?php
-include "config/db.php";
+/**
+ * Product Detail Page
+ *
+ * Shows a single product with its image, description, price,
+ * size selector, add-to-cart form, add-to-wishlist button,
+ * existing reviews, and (for logged-in users) a review submission form.
+ *
+ * @package F1Store\Pages
+ */
+
+require_once "config/database.php";
+require_once "config/constants.php";
+require_once "helpers/product_helper.php";
 session_start();
+
+/* ------------------------------------------------------------------ */
+/*  Validate & fetch the product                                       */
+/* ------------------------------------------------------------------ */
 
 if (!isset($_GET["id"])) {
     die("Product not found.");
 }
 
-$product_id = $_GET["id"];
-$sql = "SELECT * FROM products WHERE id = $product_id";
-$result = $conn->query($sql);
+$productId = (int) $_GET["id"];
+$product   = fetchProductById($conn, $productId);
 
-if ($result->num_rows == 0) {
+if (!$product) {
     die("Product not found.");
 }
 
-$product = $result->fetch_assoc();
-
-// Fetch reviews for this product
-$review_sql = "SELECT users.name, reviews.rating, reviews.review, reviews.review_date 
-               FROM reviews 
-               JOIN users ON reviews.user_id = users.id 
-               WHERE reviews.product_id = $product_id 
-               ORDER BY reviews.review_date DESC";
-$reviews = $conn->query($review_sql);
-
+/* Fetch user reviews for this product */
+$reviews = fetchProductReviews($conn, $productId);
 ?>
 
 <!DOCTYPE html>
@@ -31,34 +38,41 @@ $reviews = $conn->query($review_sql);
 
 <head>
     <meta charset="UTF-8">
-    <title><?php echo $product["name"]; ?></title>
-    <link rel="stylesheet" href="css/product.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?php echo htmlspecialchars($product["name"]); ?> — <?php echo SITE_NAME; ?></title>
+    <link rel="stylesheet" href="assets/css/product-detail.css">
 </head>
 
 <body>
-    <section>
-        <h1><?php echo $product["name"]; ?></h1>
+    <?php include "includes/header.php"; ?>
+
+    <section class="product-detail-page">
+
+        <h1><?php echo htmlspecialchars($product["name"]); ?></h1>
+
         <div class="product-detail">
-            <div class="left-main">
-
-
-                <img src="images/merch/<?php echo $product["image"]; ?>" alt="<?php echo $product["name"]; ?>">
+            <!-- Left column — Product image -->
+            <div class="product-detail__image">
+                <img src="assets/images/merch/<?php echo $product["image"]; ?>"
+                     alt="<?php echo htmlspecialchars($product["name"]); ?>">
             </div>
 
-            <div class="right-main">
+            <!-- Right column — Info, actions, reviews -->
+            <div class="product-detail__info">
 
-                <form action="wishlist_add.php" method="POST">
+                <!-- Wishlist button -->
+                <form action="handlers/wishlist_add.php" method="POST">
                     <input type="hidden" name="product_id" value="<?php echo $product["id"]; ?>">
-                    <button type="submit" style="cursor: pointer;" >Add to Wishlist ❤️</button>
+                    <button type="submit" class="btn btn--wishlist">Add to Wishlist ❤️</button>
                 </form>
 
-                <p><?php echo $product["description"]; ?></p>
-                <h3>Price: $<?php echo $product["price"]; ?></h3>
+                <p class="product-detail__description"><?php echo htmlspecialchars($product["description"]); ?></p>
+                <h3 class="product-detail__price">Price: <?php echo CURRENCY_SYMBOL . ' ' . $product["price"]; ?></h3>
 
-
-
-                <form action="cart.php" method="POST">
+                <!-- Add to Cart form with size selector -->
+                <form action="handlers/cart_add.php" method="POST" class="add-to-cart-form">
                     <input type="hidden" name="product_id" value="<?php echo $product["id"]; ?>">
+
                     <label for="size">Size:</label>
                     <select class="size-select" name="size" id="size" required>
                         <option value="default">Default</option>
@@ -66,29 +80,35 @@ $reviews = $conn->query($review_sql);
                         <option value="m">M</option>
                         <option value="l">L</option>
                         <option value="xl">XL</option>
-                    </select> <br>
-                    <button class="add-to-cart" style="cursor: pointer;" type="submit">Add to Cart</button>
+                    </select>
+
+                    <button class="btn btn--add-to-cart" type="submit">Add to Cart</button>
                 </form>
 
-                <h3>Reviews:</h3>
-                <?php if ($reviews->num_rows > 0) { ?>
-                    <ul style="list-style-type: none;">
-                        <?php while ($row = $reviews->fetch_assoc()) { ?>
+                <!-- ==================== Reviews Section ==================== -->
+                <h3>Reviews</h3>
+
+                <?php if ($reviews->num_rows > 0): ?>
+                    <ul class="review-list">
+                        <?php while ($row = $reviews->fetch_assoc()): ?>
                             <li class="review-item">
-                                <strong><?php echo $row["name"]; ?></strong> ⭐<?php echo $row["rating"]; ?>/5 <br>
-                                <?php echo $row["review"]; ?> <br>
+                                <strong><?php echo htmlspecialchars($row["name"]); ?></strong>
+                                ⭐<?php echo $row["rating"]; ?>/5<br>
+                                <?php echo htmlspecialchars($row["review"]); ?><br>
                                 <small><?php echo $row["review_date"]; ?></small>
                             </li>
-                        <?php } ?>
+                        <?php endwhile; ?>
                     </ul>
-                <?php } else { ?>
+                <?php else: ?>
                     <p>No reviews yet. Be the first to review!</p>
-                <?php } ?>
+                <?php endif; ?>
 
-                <?php if (isset($_SESSION["user_id"])) { ?>
-                    <h3>Leave a Review:</h3>
-                    <form action="add_review.php" method="POST">
-                        <input type="hidden" name="product_id" value="<?php echo $product_id; ?>">
+                <!-- Review form (visible only to logged-in users) -->
+                <?php if (isset($_SESSION["user_id"])): ?>
+                    <h3>Leave a Review</h3>
+                    <form action="handlers/review_add.php" method="POST" class="review-form">
+                        <input type="hidden" name="product_id" value="<?php echo $productId; ?>">
+
                         <label for="rating">Rating (1-5):</label>
                         <select name="rating" id="rating">
                             <option value="1">⭐</option>
@@ -96,20 +116,19 @@ $reviews = $conn->query($review_sql);
                             <option value="3">⭐⭐⭐</option>
                             <option value="4">⭐⭐⭐⭐</option>
                             <option value="5">⭐⭐⭐⭐⭐</option>
-                        </select> <br>
-                        <label for="review">Review:</label> <br>
-                        <textarea name="review" id="review" cols="30" rows="10" required></textarea><br>
-                        <button type="submit">Submit Review</button>
+                        </select>
+
+                        <label for="review">Review:</label>
+                        <textarea name="review" id="review" cols="30" rows="6" required></textarea>
+                        <button type="submit" class="btn">Submit Review</button>
                     </form>
-                <?php } ?>
+                <?php endif; ?>
 
-
-
-                <a href="index.php">Back to Home</a>
+                <a href="index.php" class="back-link">← Back to Home</a>
             </div>
         </div>
-    </section>
 
+    </section>
 </body>
 
 </html>

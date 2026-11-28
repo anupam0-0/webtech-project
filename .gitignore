@@ -1,1 +1,18 @@
-config/db1.php
+# Dependencies
+/node_modules/
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment / Secrets
+.env
+
+# Legacy config (renamed to database.php)
+config/db.php

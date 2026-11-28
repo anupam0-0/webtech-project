@@ -1,16 +1,37 @@
 <?php
-include "config/db.php";
+/**
+ * Product Listing Page
+ *
+ * Displays all products with optional filtering by category and brand.
+ * Users click through to the product detail page to select a size
+ * before adding to cart.
+ *
+ * @package F1Store\Pages
+ */
+
+require_once "config/database.php";
+require_once "config/constants.php";
 session_start();
 
-$category = isset($_GET['category']) ? $_GET['category'] : '';
-$brand = isset($_GET['brand']) ? $_GET['brand'] : '';
-$size = isset($_GET['size']) ? $_GET['size'] : '';
+/* ------------------------------------------------------------------ */
+/*  Read filter parameters from query string                           */
+/* ------------------------------------------------------------------ */
+
+$category = isset($_GET['category']) ? $conn->real_escape_string($_GET['category']) : '';
+$brand    = isset($_GET['brand'])    ? $conn->real_escape_string($_GET['brand'])    : '';
+
+/* ------------------------------------------------------------------ */
+/*  Build the filtered query                                           */
+/* ------------------------------------------------------------------ */
 
 $sql = "SELECT * FROM products WHERE 1";
-if ($category)
+
+if ($category) {
     $sql .= " AND category = '$category'";
-if ($brand)
+}
+if ($brand) {
     $sql .= " AND brand = '$brand'";
+}
 
 $result = $conn->query($sql);
 ?>
@@ -20,60 +41,57 @@ $result = $conn->query($sql);
 
 <head>
     <meta charset="UTF-8">
-    <title>Products</title>
-    <link rel="stylesheet" href="css/products.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products — <?php echo SITE_NAME; ?></title>
+    <link rel="stylesheet" href="assets/css/products.css">
 </head>
 
 <body>
-    <main>
+    <?php include "includes/header.php"; ?>
+
+    <main class="products-page">
 
         <h2>Shop Products</h2>
 
+        <!-- ==================== Filter Form ==================== -->
         <form method="GET" action="products.php" class="filter-form">
             <select name="category">
                 <option value="">All Categories</option>
-                <option value="tshirt">T-Shirt</option>
-                <option value="cap">Cap</option>
-                <option value="jacket">Jacket</option>
+                <option value="tshirt"  <?php if ($category === 'tshirt')  echo 'selected'; ?>>T-Shirt</option>
+                <option value="cap"     <?php if ($category === 'cap')     echo 'selected'; ?>>Cap</option>
+                <option value="jacket"  <?php if ($category === 'jacket')  echo 'selected'; ?>>Jacket</option>
             </select>
 
             <select name="brand">
                 <option value="">All Brands</option>
-                <option value="redbull">Red Bull</option>
-                <option value="ferrari">Ferrari</option>
-                <option value="mclaren">McLaren</option>
-                <option value="mercedes">Mercedes</option>
+                <option value="redbull"  <?php if ($brand === 'redbull')  echo 'selected'; ?>>Red Bull</option>
+                <option value="ferrari"  <?php if ($brand === 'ferrari')  echo 'selected'; ?>>Ferrari</option>
+                <option value="mclaren"  <?php if ($brand === 'mclaren')  echo 'selected'; ?>>McLaren</option>
+                <option value="mercedes" <?php if ($brand === 'mercedes') echo 'selected'; ?>>Mercedes</option>
             </select>
 
             <button type="submit">Filter</button>
         </form>
 
+        <!-- ==================== Product Grid ==================== -->
         <div class="product-grid">
-            <?php while ($row = $result->fetch_assoc()) { ?>
-                <div class="product">
-                    <img src="images/merch/<?php echo $row['image']; ?>" alt="Product Image">
+            <?php while ($row = $result->fetch_assoc()): ?>
+                <div class="product-card">
+                    <img src="assets/images/merch/<?php echo $row['image']; ?>" alt="<?php echo htmlspecialchars($row['name']); ?>">
+                    <p class="product-card__name"><strong><?php echo htmlspecialchars($row['name']); ?></strong></p>
+                    <p class="product-card__price">Price: <?php echo CURRENCY_SYMBOL . $row['price']; ?></p>
 
-                    <p><strong><?php echo $row['name']; ?></strong></p>
-                    <p>Price: ₹<?php echo $row['price']; ?></p>
-
-
-                    <!-- we can't add item directly into cart 'cause the user hasnt't chose the size  -->
-                    <!-- so instead we redirect user to the product page so that he/she can chose th size -->
-                    <!-- WE WILL CHANGE IT LATER -->
-                    <!-- <form method="POST" action="cart.php">
-                        <input type="hidden" name="product_id" value="<?php echo $row['id']; ?>">
-                        <button type="submit">Add to Cart</button>
-                    </form> -->
-                    <div class="button-container">
-                        <a href="product.php?id=<?php echo $row['id']; ?>" class="add-to-cart-btn">
+                    <!-- Link to detail page so user can select a size -->
+                    <div class="product-card__actions">
+                        <a href="product.php?id=<?php echo $row['id']; ?>" class="btn btn--add-to-cart">
                             Add to Cart
                         </a>
                     </div>
                 </div>
-            <?php } ?>
+            <?php endwhile; ?>
         </div>
-    </main>
 
+    </main>
 </body>
 
 </html>

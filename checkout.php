@@ -1,112 +1,88 @@
 <?php
-include "config/db.php";
+/**
+ * Checkout Page
+ *
+ * Shows an order summary with all cart items and totals.
+ * Requires the user to be logged in and to have items in cart.
+ * The user enters a shipping address and submits to place the order.
+ *
+ * @package F1Store\Pages
+ */
+
+require_once "config/database.php";
+require_once "config/constants.php";
+require_once "helpers/auth_helper.php";
+require_once "helpers/cart_helper.php";
 session_start();
 
-if (!isset($_SESSION["user_id"])) {
-    header("Location: auth/login.php");
-    exit();
-}
+/* Redirect to login if not authenticated */
+requireLogin();
 
-$cart_items = isset($_SESSION["cart"]) ? $_SESSION["cart"] : [];
+/* ------------------------------------------------------------------ */
+/*  Build cart data                                                     */
+/* ------------------------------------------------------------------ */
 
-$products = [];
-if (!empty($cart_items)) {
-    $ids = [];
+$products   = getCartProducts($conn);
+$totalPrice = calculateCartTotal($products);
 
-    // Extract product IDs only
-    foreach (array_keys($cart_items) as $key) {
-        $parts = explode("_", $key); // Splitting "6_m" into ["6", "m"]
-        $ids[] = (int) $parts[0]; // Only store numeric ID
-    }
-
-    // Ensure IDs are unique to prevent duplicate queries
-    $ids = array_unique($ids);
-    $ids_1 = implode(",", $ids); // Convert array to string
-
-    $sql = "SELECT * FROM products WHERE id IN ($ids_1)";
-    $result = $conn->query($sql);
-
-    $fetched_products = [];
-    while ($row = $result->fetch_assoc()) {
-        $fetched_products[$row["id"]] = $row;
-    }
-
-    // Now rebuild the cart based on actual user input
-    foreach ($cart_items as $key => $value) {
-        $parts = explode("_", $key);
-        $product_id = (int) $parts[0];
-        $size = $parts[1];
-
-        if (isset($fetched_products[$product_id])) {
-            $product = $fetched_products[$product_id]; // Get product details
-            $product["size"] = $size; // Assign size
-            $product["quantity"] = $value["quantity"]; // Assign user-selected quantity
-            $products[] = $product; // Store in final array
-        }
-    }
-
-    // debug
-    // echo "<pre>";
-    // var_dump($products);
-    // echo "</pre>";
-
-
-
-}
-
-// If cart is empty, prevent checkout
+/* Prevent checkout on an empty cart */
 if (empty($products)) {
     die("<p>Your cart is empty. <a href='index.php'>Shop Now</a></p>");
 }
 ?>
-
 
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
-    <title>Checkout</title>
-    <link rel="stylesheet" href="css/checkout.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout — <?php echo SITE_NAME; ?></title>
+    <link rel="stylesheet" href="assets/css/checkout.css">
 </head>
 
 <body>
-    <main>
+    <?php include "includes/header.php"; ?>
+
+    <main class="checkout-page">
         <h2>Checkout</h2>
 
-        <form action="place_order.php" method="POST">
-            <table>
-                <tr>
-                    <th>Product</th>
-                    <th>Quantity</th>
-                    <th>Total</th>
-                </tr>
-                <?php
-                $total_price = 0;
-                foreach ($products as $product) {
-                    $total = $product["price"] * $product["quantity"];
-                    $total_price += $total;
-                    ?>
+        <form action="handlers/order_place.php" method="POST" class="checkout-form">
+
+            <!-- Order summary table -->
+            <table class="checkout-table">
+                <thead>
                     <tr>
-                        <td><?php echo $product["name"]; ?></td>
-                        <td><?php echo $product["quantity"]; ?></td>
-                        <td>₹ <?php echo $total; ?></td>
+                        <th>Product</th>
+                        <th>Quantity</th>
+                        <th>Total</th>
                     </tr>
-                <?php } ?>
+                </thead>
+                <tbody>
+                    <?php foreach ($products as $product):
+                        $lineTotal = $product["price"] * $product["quantity"];
+                    ?>
+                        <tr>
+                            <td><?php echo htmlspecialchars($product["name"]); ?></td>
+                            <td><?php echo $product["quantity"]; ?></td>
+                            <td><?php echo CURRENCY_SYMBOL . ' ' . $lineTotal; ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
             </table>
 
+            <!-- Shipping & submit -->
             <div class="checkout-details">
-                <h3>Total Price: ₹ <?php echo $total_price; ?></h3>
+                <h3>Total Price: <?php echo CURRENCY_SYMBOL . ' ' . $totalPrice; ?></h3>
 
                 <label for="address">Shipping Address:</label>
-                <input type="text" name="address" required>
+                <input type="text" id="address" name="address" required placeholder="Enter your full address">
 
-                <button type="submit">Place Order</button>
+                <button type="submit" class="btn btn--place-order">Place Order</button>
             </div>
 
         </form>
     </main>
-
 </body>
 
 </html>

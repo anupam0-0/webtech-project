@@ -1,0 +1,157 @@
+/**
+ * Products Listing Page Styles — F1 Store
+ *
+ * Grid layout for the product listing with filter form
+ * and add-to-cart button styling.
+ *
+ * @package F1Store\Assets\CSS
+ */
+
+/* ================================================================== */
+/*  Reset & Base                                                       */
+/* ================================================================== */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    width: 100%;
+}
+
+/* ================================================================== */
+/*  Navigation (inherited from home.css via header partial)            */
+/* ================================================================== */
+
+.main-nav {
+    background-color: #000;
+}
+
+.nav-inner {
+    display: flex;
+    align-items: center;
+    max-width: 80em;
+    margin: 0 auto;
+    justify-content: space-between;
+    height: 6.2em;
+    padding: 0 4em;
+    gap: 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.nav-logo-img {
+    object-fit: cover;
+    height: 5rem;
+    width: 100%;
+}
+
+.nav-icons {
+    display: flex;
+    gap: 2rem;
+}
+
+.nav-icon-link {
+    font-size: 1.5rem;
+    font-family: monospace;
+    color: white;
+    text-decoration: none;
+}
+
+/* ================================================================== */
+/*  Page Layout                                                        */
+/* ================================================================== */
+
+.products-page {
+    max-width: 90em;
+    margin: 0 auto;
+}
+
+.products-page h2 {
+    text-align: center;
+    margin: 20px 0;
+}
+
+/* ================================================================== */
+/*  Filter Form                                                        */
+/* ================================================================== */
+
+.filter-form {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.filter-form select,
+.filter-form button {
+    padding: 8px;
+    font-size: 16px;
+}
+
+/* ================================================================== */
+/*  Product Grid                                                       */
+/* ================================================================== */
+
+.product-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    padding: 20px;
+}
+
+.product-card {
+    background: white;
+    padding-top: 30px;
+    text-align: center;
+    overflow: hidden;
+    min-width: 10em;
+    max-width: 18rem;
+    width: 100%;
+    margin-bottom: 20px;
+}
+
+.product-card img {
+    width: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: 5px;
+    margin-bottom: 20px;
+}
+
+.product-card p {
+    margin: -4px 0 10px;
+    text-align: center;
+}
+
+/* ================================================================== */
+/*  Add-to-Cart Button                                                 */
+/* ================================================================== */
+
+.product-card__actions {
+    background-color: #111;
+    border-radius: 5px;
+    width: 90%;
+    margin: 0 auto;
+}
+
+.product-card a,
+.btn--add-to-cart {
+    background: #111;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5em;
+    text-decoration: none;
+    padding: 12px;
+}
+
+.product-card a:hover,
+.btn--add-to-cart:hover {
+    background: #000;
+}
