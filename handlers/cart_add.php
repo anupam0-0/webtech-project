@@ -2,48 +2,46 @@
 /**
  * Handler: Add Item to Cart
  *
- * Receives a product_id and size via POST, then adds (or increments)
- * the item in the session-based cart. Redirects to the cart page.
- *
- * Cart storage format:
- *   $_SESSION["cart"]["<product_id>_<size>"] = [
- *       "id"       => int,
- *       "size"     => string,
- *       "quantity" => int,
- *   ]
+ * Receives a product_id and size via POST, verifies CSRF token,
+ * validates that the product exists and the size is in the allowlist,
+ * then adds (or increments) the item in the session-based cart.
  *
  * @package F1Store\Handlers
  */
 
-session_start();
+require_once '../config/bootstrap.php';
+require_once '../helpers/product_helper.php';
 
-/* Validate required POST fields */
-if ($_SERVER["REQUEST_METHOD"] !== "POST" || !isset($_POST["product_id"], $_POST["size"])) {
-    header("Location: ../cart.php");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../cart.php');
     exit();
 }
 
-$productId = (int) $_POST["product_id"];
-$size      = $_POST["size"];
+verifyCsrfToken();
 
-/* Initialise the cart if it does not exist yet */
-if (!isset($_SESSION["cart"])) {
-    $_SESSION["cart"] = [];
+$productId = (int) ($_POST['product_id'] ?? 0);
+$size      = trim((string) ($_POST['size'] ?? ''));
+
+if ($productId <= 0 || !isValidSize($size) || !fetchProductById($conn, $productId)) {
+    http_response_code(400);
+    die('Invalid product or size selection.');
 }
 
-/* Build a composite key: "productId_size" ensures the same product
-   in different sizes is stored as separate line items. */
-$cartKey = $productId . "_" . $size;
+if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
+    $_SESSION['cart'] = [];
+}
 
-if (isset($_SESSION["cart"][$cartKey])) {
-    $_SESSION["cart"][$cartKey]["quantity"]++;
+$cartKey = $productId . '_' . $size;
+
+if (isset($_SESSION['cart'][$cartKey])) {
+    $_SESSION['cart'][$cartKey]['quantity']++;
 } else {
-    $_SESSION["cart"][$cartKey] = [
-        "id"       => $productId,
-        "size"     => $size,
-        "quantity" => 1,
+    $_SESSION['cart'][$cartKey] = [
+        'id'       => $productId,
+        'size'     => $size,
+        'quantity' => 1,
     ];
 }
 
-header("Location: ../cart.php");
+header('Location: ../cart.php');
 exit();

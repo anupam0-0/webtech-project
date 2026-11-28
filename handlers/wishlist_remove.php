@@ -2,22 +2,27 @@
 /**
  * Handler: Remove Product from Wishlist
  *
- * Removes a single product ID from the session wishlist array.
+ * Verifies CSRF token and removes a product ID from the session wishlist.
  *
  * @package F1Store\Handlers
  */
 
-session_start();
+require_once '../config/bootstrap.php';
 
-if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["product_id"])) {
-    $productId = (int) $_POST["product_id"];
-
-    if (isset($_SESSION["wishlist"])) {
-        $_SESSION["wishlist"] = array_values(
-            array_diff($_SESSION["wishlist"], [$productId])
-        );
-    }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../wishlist.php');
+    exit();
 }
 
-header("Location: ../wishlist.php");
+verifyCsrfToken();
+
+$productId = (int) ($_POST['product_id'] ?? 0);
+
+if ($productId > 0 && isset($_SESSION['wishlist']) && is_array($_SESSION['wishlist'])) {
+    $_SESSION['wishlist'] = array_values(
+        array_diff($_SESSION['wishlist'], [$productId])
+    );
+}
+
+header('Location: ../wishlist.php');
 exit();

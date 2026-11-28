@@ -3,41 +3,42 @@
  * Handler: Update Cart Item Quantity
  *
  * Increments or decrements the quantity of a specific cart item.
- * If the quantity reaches zero the item is removed entirely.
- *
- * Expected POST params: product_id, size, action (increment|decrement).
+ * Verifies CSRF token and validates product_id, size, and action.
  *
  * @package F1Store\Handlers
  */
 
-session_start();
+require_once '../config/bootstrap.php';
 
-/* Validate required POST fields */
-if ($_SERVER["REQUEST_METHOD"] !== "POST"
-    || !isset($_POST["product_id"], $_POST["size"], $_POST["action"])) {
-    header("Location: ../cart.php");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../cart.php');
     exit();
 }
 
-$productId = (int) $_POST["product_id"];
-$size      = $_POST["size"];
-$action    = $_POST["action"];
+verifyCsrfToken();
 
-/* Build the same composite key used when adding to cart */
-$cartKey = $productId . "_" . $size;
+$productId = (int) ($_POST['product_id'] ?? 0);
+$size      = trim((string) ($_POST['size'] ?? ''));
+$action    = (string) ($_POST['action'] ?? '');
 
-if (isset($_SESSION["cart"][$cartKey])) {
-    if ($action === "increment") {
-        $_SESSION["cart"][$cartKey]["quantity"]++;
-    } elseif ($action === "decrement") {
-        if ($_SESSION["cart"][$cartKey]["quantity"] > 1) {
-            $_SESSION["cart"][$cartKey]["quantity"]--;
+if ($productId <= 0 || !isValidSize($size) || !in_array($action, ['increment', 'decrement'], true)) {
+    header('Location: ../cart.php');
+    exit();
+}
+
+$cartKey = $productId . '_' . $size;
+
+if (isset($_SESSION['cart'][$cartKey])) {
+    if ($action === 'increment') {
+        $_SESSION['cart'][$cartKey]['quantity']++;
+    } elseif ($action === 'decrement') {
+        if ($_SESSION['cart'][$cartKey]['quantity'] > 1) {
+            $_SESSION['cart'][$cartKey]['quantity']--;
         } else {
-            /* Remove the item when quantity drops to zero */
-            unset($_SESSION["cart"][$cartKey]);
+            unset($_SESSION['cart'][$cartKey]);
         }
     }
 }
 
-header("Location: ../cart.php");
+header('Location: ../cart.php');
 exit();

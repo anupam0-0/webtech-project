@@ -4,12 +4,12 @@ An e-commerce web application for Formula 1 fans to browse and purchase official
 
 ## Features
 
-- **User Authentication** — Secure login & registration with bcrypt-hashed passwords
-- **Product Catalog** — Browse by brand or category with server-side filtering
+- **User Authentication** — Secure login & registration with bcrypt-hashed passwords, CSRF protection, and session fixation defense
+- **Product Catalog** — Browse by brand or category with prepared-statement filtering
 - **Product Detail** — View descriptions, select sizes, and read/write reviews
 - **Shopping Cart** — Session-based cart with per-size line items and quantity controls
 - **Wishlist** — Save favourite products for later
-- **Checkout & Orders** — Place orders and view full order history on the dashboard
+- **Checkout & Orders** — Transactional order placement and full order history on the dashboard
 
 ## Project Structure
 
@@ -29,7 +29,7 @@ f1-ecomm/
 │   ├── register.php
 │   └── logout.php
 │
-├── handlers/                 # POST action handlers (no UI)
+├── handlers/                 # POST action handlers (CSRF-protected, no UI)
 │   ├── cart_add.php
 │   ├── cart_update.php
 │   ├── cart_remove.php
@@ -38,14 +38,16 @@ f1-ecomm/
 │   ├── order_place.php
 │   └── review_add.php
 │
-├── config/                   # Configuration files
-│   ├── database.php          # Database connection
-│   └── constants.php         # Site-wide constants
+├── config/                   # Configuration & bootstrap
+│   ├── bootstrap.php         # Central app initialization (headers, session, config)
+│   ├── database.php          # MySQLi connection (env-aware)
+│   └── constants.php         # Site-wide constants & allowlists
 │
 ├── helpers/                  # Reusable PHP helper functions
 │   ├── auth_helper.php
 │   ├── cart_helper.php
-│   └── product_helper.php
+│   ├── product_helper.php
+│   └── security_helper.php   # CSRF, XSS escaping, security headers, session hardening
 │
 ├── includes/                 # Shared layout partials
 │   ├── header.php            # Navigation bar
@@ -53,34 +55,20 @@ f1-ecomm/
 │
 ├── assets/
 │   ├── css/                  # Stylesheets
-│   │   ├── home.css
-│   │   ├── auth.css
-│   │   ├── products.css
-│   │   ├── product-detail.css
-│   │   ├── cart.css
-│   │   ├── checkout.css
-│   │   ├── dashboard.css
-│   │   └── wishlist.css
 │   └── images/               # Image assets
-│       ├── collection/
-│       └── merch/
 │
 ├── database/
 │   └── schema.sql            # Full DB schema + seed data
 │
+├── docs/
+│   └── HLD.md                # High-Level Design & Security Architecture
+│
 └── README.md
 ```
 
-## Architecture
+## Architecture & HLD
 
-| Layer | Responsibility |
-|-------|---------------|
-| **Pages** (`*.php` at root) | Entry-point scripts that render HTML views |
-| **Handlers** (`handlers/`) | Accept POST requests, perform logic, redirect |
-| **Helpers** (`helpers/`) | Pure PHP functions shared across pages |
-| **Config** (`config/`) | Database credentials and global constants |
-| **Includes** (`includes/`) | Reusable HTML partials (header, footer) |
-| **Assets** (`assets/`) | Static CSS and image files |
+See [docs/HLD.md](docs/HLD.md) for the full High-Level Design, system architecture diagram, ER diagram, request flows, and security controls.
 
 ## Installation
 
@@ -94,20 +82,11 @@ f1-ecomm/
    - Import the schema: `mysql -u root ecommerce < database/schema.sql`
 
 3. **Configure credentials:**
-   - Edit `config/database.php` with your MySQL host, user, and password
+   - Set `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME` environment variables, or update defaults in `config/database.php`
 
 4. **Deploy to a web server:**
    - Copy the project into your web server's document root (e.g. `xampp/htdocs/ecommerce`)
    - Open `http://localhost/ecommerce` in your browser
-
-## Usage
-
-1. **Register / Login** — Create an account or sign in
-2. **Browse Products** — Use the homepage grids or the product listing with filters
-3. **Add to Cart** — Open a product, select a size, and add it
-4. **Manage Wishlist** — Save items for later from the product detail page
-5. **Checkout** — Review your cart, enter a shipping address, and place your order
-6. **Dashboard** — View your complete order history
 
 ## Contributing
 

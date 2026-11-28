@@ -3,8 +3,7 @@
  * Cart Helper Functions
  *
  * Reusable functions for retrieving and manipulating the
- * session-based shopping cart. Extracted from cart_view.php and
- * checkout.php to eliminate code duplication.
+ * session-based shopping cart using prepared statements.
  *
  * @package F1Store\Helpers
  */
@@ -20,41 +19,53 @@
  */
 function getCartProducts(mysqli $conn): array
 {
-    $cartItems = isset($_SESSION["cart"]) ? $_SESSION["cart"] : [];
+    $cartItems = isset($_SESSION['cart']) && is_array($_SESSION['cart']) ? $_SESSION['cart'] : [];
     $products  = [];
 
     if (empty($cartItems)) {
         return $products;
     }
 
-    /* ---- Collect unique product IDs from composite cart keys ---- */
+    /* ---- Collect unique positive product IDs from composite cart keys ---- */
     $ids = [];
     foreach (array_keys($cartItems) as $key) {
-        $parts = explode("_", $key);   // e.g. "6_m" → ["6", "m"]
-        $ids[] = (int) $parts[0];
+        $parts     = explode('_', (string) $key, 2);
+        $productId = (int) $parts[0];
+        if ($productId > 0) {
+            $ids[] = $productId;
+        }
     }
-    $ids    = array_unique($ids);
-    $idList = implode(",", $ids);
 
-    /* ---- Fetch matching products in one query ---- */
-    $sql    = "SELECT * FROM products WHERE id IN ($idList)";
-    $result = $conn->query($sql);
+    $ids = array_values(array_unique($ids));
+    if (empty($ids)) {
+        return $products;
+    }
+
+    /* ---- Fetch matching products with a prepared statement ---- */
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $types        = str_repeat('i', count($ids));
+
+    $stmt = $conn->prepare("SELECT * FROM products WHERE id IN ($placeholders)");
+    $stmt->bind_param($types, ...$ids);
+    $stmt->execute();
+    $result = $stmt->get_result();
 
     $fetchedProducts = [];
     while ($row = $result->fetch_assoc()) {
-        $fetchedProducts[$row["id"]] = $row;
+        $fetchedProducts[(int) $row['id']] = $row;
     }
+    $stmt->close();
 
     /* ---- Merge DB data with session cart metadata ---- */
     foreach ($cartItems as $key => $value) {
-        $parts     = explode("_", $key);
+        $parts     = explode('_', (string) $key, 2);
         $productId = (int) $parts[0];
-        $size      = $parts[1];
+        $size      = $parts[1] ?? 'default';
 
-        if (isset($fetchedProducts[$productId])) {
+        if (isset($fetchedProducts[$productId]) && isset($value['quantity']) && (int) $value['quantity'] > 0) {
             $product             = $fetchedProducts[$productId];
-            $product["size"]     = $size;
-            $product["quantity"] = $value["quantity"];
+            $product['size']     = $size;
+            $product['quantity'] = (int) $value['quantity'];
             $products[]          = $product;
         }
     }
@@ -70,9 +81,9 @@ function getCartProducts(mysqli $conn): array
  */
 function calculateCartTotal(array $products): float
 {
-    $total = 0;
+    $total = 0.0;
     foreach ($products as $product) {
-        $total += (float) $product["price"] * (int) $product["quantity"];
+        $total += (float) $product['price'] * (int) $product['quantity'];
     }
     return $total;
 }

@@ -8,22 +8,23 @@
  * @package F1Store\Pages
  */
 
-require_once "config/database.php";
-require_once "config/constants.php";
-require_once "helpers/product_helper.php";
-session_start();
+require_once 'config/bootstrap.php';
+require_once 'helpers/product_helper.php';
 
 /* ------------------------------------------------------------------ */
 /*  Fetch data for the homepage                                        */
 /* ------------------------------------------------------------------ */
 
-/* Featured collections (horizontal scroll) */
-$collectionResult = $conn->query("SELECT * FROM collection");
+$collections      = fetchCollections($conn);
+$ferrariProducts  = fetchProductsByBrand($conn, 'ferrari');
+$mercedesProducts = fetchProductsByBrand($conn, 'mercedes');
+$redbullProducts  = fetchProductsByBrand($conn, 'redbull');
 
-/* Brand-specific product grids (4 items each) */
-$ferrariProducts  = fetchProductsByBrand($conn, "ferrari");
-$mercedesProducts = fetchProductsByBrand($conn, "mercedes");
-$redbullProducts  = fetchProductsByBrand($conn, "redbull");
+$brandSections = [
+    'Ferrari Collection'  => $ferrariProducts,
+    'Mercedes Collection' => $mercedesProducts,
+    'Red Bull Collection' => $redbullProducts,
+];
 ?>
 
 <!DOCTYPE html>
@@ -32,12 +33,12 @@ $redbullProducts  = fetchProductsByBrand($conn, "redbull");
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo SITE_NAME; ?></title>
+    <title><?php echo e(SITE_NAME); ?></title>
     <link rel="stylesheet" href="assets/css/home.css">
 </head>
 
 <body>
-    <?php include "includes/header.php"; ?>
+    <?php include 'includes/header.php'; ?>
 
     <!-- ==================== Hero Banner ==================== -->
     <section class="hero-banner">
@@ -61,14 +62,14 @@ $redbullProducts  = fetchProductsByBrand($conn, "redbull");
 
     <!-- ==================== Collections Carousel ==================== -->
     <section class="collections-row">
-        <?php while ($row = $collectionResult->fetch_assoc()): ?>
+        <?php foreach ($collections as $collection): ?>
             <div class="collection-card">
                 <a href="products.php">
-                    <img src="assets/images/collection/<?php echo $row['image']; ?>"
-                         alt="<?php echo htmlspecialchars($row['name']); ?>">
+                    <img src="assets/images/collection/<?php echo e($collection['image']); ?>"
+                         alt="<?php echo e($collection['name']); ?>">
                 </a>
             </div>
-        <?php endwhile; ?>
+        <?php endforeach; ?>
     </section>
 
     <!-- ==================== Shop by Teams Banner ==================== -->
@@ -80,49 +81,22 @@ $redbullProducts  = fetchProductsByBrand($conn, "redbull");
 
     <!-- ==================== Brand Product Grids ==================== -->
     <section class="brand-grids">
-
-        <!-- Ferrari -->
-        <h2 class="brand-grids__title">Ferrari Collection</h2>
-        <div class="product-row">
-            <?php while ($row = $ferrariProducts->fetch_assoc()): ?>
-                <div class="product-card">
-                    <img src="assets/images/merch/<?php echo $row['image']; ?>" alt="Ferrari Product">
-                    <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-                    <p class="product-card__price"><?php echo CURRENCY_SYMBOL . ' ' . $row['price']; ?></p>
-                    <a href="product.php?id=<?php echo $row['id']; ?>">View Details</a>
-                </div>
-            <?php endwhile; ?>
-        </div>
-
-        <!-- Mercedes -->
-        <h2 class="brand-grids__title">Mercedes Collection</h2>
-        <div class="product-row">
-            <?php while ($row = $mercedesProducts->fetch_assoc()): ?>
-                <div class="product-card">
-                    <img src="assets/images/merch/<?php echo $row['image']; ?>" alt="Mercedes Product">
-                    <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-                    <p class="product-card__price"><?php echo CURRENCY_SYMBOL . ' ' . $row['price']; ?></p>
-                    <a href="product.php?id=<?php echo $row['id']; ?>">View Details</a>
-                </div>
-            <?php endwhile; ?>
-        </div>
-
-        <!-- Red Bull -->
-        <h2 class="brand-grids__title">Red Bull Collection</h2>
-        <div class="product-row">
-            <?php while ($row = $redbullProducts->fetch_assoc()): ?>
-                <div class="product-card">
-                    <img src="assets/images/merch/<?php echo $row['image']; ?>" alt="Red Bull Product">
-                    <h3><?php echo htmlspecialchars($row['name']); ?></h3>
-                    <p class="product-card__price"><?php echo CURRENCY_SYMBOL . ' ' . $row['price']; ?></p>
-                    <a href="product.php?id=<?php echo $row['id']; ?>">View Details</a>
-                </div>
-            <?php endwhile; ?>
-        </div>
-
+        <?php foreach ($brandSections as $sectionTitle => $brandProducts): ?>
+            <h2 class="brand-grids__title"><?php echo e($sectionTitle); ?></h2>
+            <div class="product-row">
+                <?php foreach ($brandProducts as $row): ?>
+                    <div class="product-card">
+                        <img src="assets/images/merch/<?php echo e($row['image']); ?>" alt="<?php echo e($row['name']); ?>">
+                        <h3><?php echo e($row['name']); ?></h3>
+                        <p class="product-card__price"><?php echo e(CURRENCY_SYMBOL . ' ' . number_format((float) $row['price'], 2)); ?></p>
+                        <a href="product.php?id=<?php echo (int) $row['id']; ?>">View Details</a>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endforeach; ?>
     </section>
 
-    <?php include "includes/footer.php"; ?>
+    <?php include 'includes/footer.php'; ?>
 </body>
 
 </html>

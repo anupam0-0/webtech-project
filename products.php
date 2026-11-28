@@ -2,38 +2,31 @@
 /**
  * Product Listing Page
  *
- * Displays all products with optional filtering by category and brand.
- * Users click through to the product detail page to select a size
- * before adding to cart.
+ * Displays all products with optional filtering by category and brand
+ * using prepared statements.
  *
  * @package F1Store\Pages
  */
 
-require_once "config/database.php";
-require_once "config/constants.php";
-session_start();
+require_once 'config/bootstrap.php';
+require_once 'helpers/product_helper.php';
 
 /* ------------------------------------------------------------------ */
-/*  Read filter parameters from query string                           */
+/*  Read & validate filter parameters from query string                */
 /* ------------------------------------------------------------------ */
 
-$category = isset($_GET['category']) ? $conn->real_escape_string($_GET['category']) : '';
-$brand    = isset($_GET['brand'])    ? $conn->real_escape_string($_GET['brand'])    : '';
+$allowedCategories = ['tshirt', 'cap', 'jacket'];
+$allowedBrands     = ['redbull', 'ferrari', 'mclaren', 'mercedes'];
 
-/* ------------------------------------------------------------------ */
-/*  Build the filtered query                                           */
-/* ------------------------------------------------------------------ */
+$category = isset($_GET['category']) && in_array($_GET['category'], $allowedCategories, true)
+    ? $_GET['category']
+    : '';
 
-$sql = "SELECT * FROM products WHERE 1";
+$brand = isset($_GET['brand']) && in_array($_GET['brand'], $allowedBrands, true)
+    ? $_GET['brand']
+    : '';
 
-if ($category) {
-    $sql .= " AND category = '$category'";
-}
-if ($brand) {
-    $sql .= " AND brand = '$brand'";
-}
-
-$result = $conn->query($sql);
+$products = fetchFilteredProducts($conn, $category, $brand);
 ?>
 
 <!DOCTYPE html>
@@ -42,12 +35,12 @@ $result = $conn->query($sql);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Products — <?php echo SITE_NAME; ?></title>
+    <title>Products — <?php echo e(SITE_NAME); ?></title>
     <link rel="stylesheet" href="assets/css/products.css">
 </head>
 
 <body>
-    <?php include "includes/header.php"; ?>
+    <?php include 'includes/header.php'; ?>
 
     <main class="products-page">
 
@@ -57,9 +50,9 @@ $result = $conn->query($sql);
         <form method="GET" action="products.php" class="filter-form">
             <select name="category">
                 <option value="">All Categories</option>
-                <option value="tshirt"  <?php if ($category === 'tshirt')  echo 'selected'; ?>>T-Shirt</option>
-                <option value="cap"     <?php if ($category === 'cap')     echo 'selected'; ?>>Cap</option>
-                <option value="jacket"  <?php if ($category === 'jacket')  echo 'selected'; ?>>Jacket</option>
+                <option value="tshirt" <?php if ($category === 'tshirt') echo 'selected'; ?>>T-Shirt</option>
+                <option value="cap"    <?php if ($category === 'cap')    echo 'selected'; ?>>Cap</option>
+                <option value="jacket" <?php if ($category === 'jacket') echo 'selected'; ?>>Jacket</option>
             </select>
 
             <select name="brand">
@@ -75,20 +68,19 @@ $result = $conn->query($sql);
 
         <!-- ==================== Product Grid ==================== -->
         <div class="product-grid">
-            <?php while ($row = $result->fetch_assoc()): ?>
+            <?php foreach ($products as $row): ?>
                 <div class="product-card">
-                    <img src="assets/images/merch/<?php echo $row['image']; ?>" alt="<?php echo htmlspecialchars($row['name']); ?>">
-                    <p class="product-card__name"><strong><?php echo htmlspecialchars($row['name']); ?></strong></p>
-                    <p class="product-card__price">Price: <?php echo CURRENCY_SYMBOL . $row['price']; ?></p>
+                    <img src="assets/images/merch/<?php echo e($row['image']); ?>" alt="<?php echo e($row['name']); ?>">
+                    <p class="product-card__name"><strong><?php echo e($row['name']); ?></strong></p>
+                    <p class="product-card__price">Price: <?php echo e(CURRENCY_SYMBOL . number_format((float) $row['price'], 2)); ?></p>
 
-                    <!-- Link to detail page so user can select a size -->
                     <div class="product-card__actions">
-                        <a href="product.php?id=<?php echo $row['id']; ?>" class="btn btn--add-to-cart">
+                        <a href="product.php?id=<?php echo (int) $row['id']; ?>" class="btn btn--add-to-cart">
                             Add to Cart
                         </a>
                     </div>
                 </div>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         </div>
 
     </main>

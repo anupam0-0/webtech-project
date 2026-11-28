@@ -2,41 +2,64 @@
 /**
  * Registration Page
  *
- * Handles new user sign-up. Validates that the email is unique,
- * hashes the password with bcrypt, and stores the new user record.
+ * Handles new user sign-up with CSRF protection, input validation,
+ * prepared statements, and bcrypt password hashing.
  *
  * @package F1Store\Auth
  */
 
-require_once "../config/database.php";
+require_once '../config/bootstrap.php';
+
+/* Redirect already-authenticated users */
+if (isLoggedIn()) {
+    header('Location: ../index.php');
+    exit();
+}
+
+$errorMessage = null;
 
 /* ------------------------------------------------------------------ */
 /*  Handle POST — Register a new user                                  */
 /* ------------------------------------------------------------------ */
 
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $name     = trim($_POST["name"]);
-    $email    = trim($_POST["email"]);
-    $password = password_hash($_POST["password"], PASSWORD_DEFAULT);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    verifyCsrfToken();
 
-    /* Check for duplicate email */
-    $checkSql = "SELECT id FROM users WHERE email = '" . $conn->real_escape_string($email) . "'";
-    $result   = $conn->query($checkSql);
+    $name        = trim((string) ($_POST['name'] ?? ''));
+    $email       = trim((string) ($_POST['email'] ?? ''));
+    $rawPassword = (string) ($_POST['password'] ?? '');
 
-    if ($result->num_rows > 0) {
-        $errorMessage = "An account with that email already exists.";
+    if ($name === '' || mb_strlen($name) > 100) {
+        $errorMessage = 'Please enter a valid full name (max 100 characters).';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 100) {
+        $errorMessage = 'Please enter a valid email address.';
+    } elseif (strlen($rawPassword) < 8) {
+        $errorMessage = 'Password must be at least 8 characters long.';
     } else {
-        /* Insert the new user */
-        $insertSql = "INSERT INTO users (name, email, password)
-                      VALUES ('" . $conn->real_escape_string($name) . "',
-                              '" . $conn->real_escape_string($email) . "',
-                              '$password')";
+        $stmt = $conn->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
+        $stmt->bind_param('s', $email);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $exists = $result->num_rows > 0;
+        $stmt->close();
 
-        if ($conn->query($insertSql) === true) {
-            header("Location: login.php");
-            exit();
+        if ($exists) {
+            $errorMessage = 'An account with that email already exists.';
         } else {
-            $errorMessage = "Registration failed: " . $conn->error;
+            $hashedPassword = password_hash($rawPassword, PASSWORD_DEFAULT);
+
+            $insertStmt = $conn->prepare('INSERT INTO users (name, email, password) VALUES (?, ?, ?)');
+            $insertStmt->bind_param('sss', $name, $email, $hashedPassword);
+
+            if ($insertStmt->execute()) {
+                $insertStmt->close();
+                header('Location: login.php');
+                exit();
+            }
+
+            error_log('User registration failed: ' . $insertStmt->error);
+            $insertStmt->close();
+            $errorMessage = 'Registration failed. Please try again later.';
         }
     }
 }
@@ -48,23 +71,24 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Register — F1 Store</title>
+    <title>Register — <?php echo e(SITE_NAME); ?></title>
     <link rel="stylesheet" href="../assets/css/auth.css">
 </head>
 
 <body class="auth-page auth-page--register">
 
     <form action="" method="POST" class="auth-form">
+        <?php echo csrfField(); ?>
         <div class="auth-container">
             <h2>Create Account</h2>
 
-            <?php if (isset($errorMessage)): ?>
-                <p class="auth-error"><?php echo $errorMessage; ?></p>
+            <?php if ($errorMessage !== null): ?>
+                <p class="auth-error"><?php echo e($errorMessage); ?></p>
             <?php endif; ?>
 
-            <input type="text"     name="name"     required placeholder="Full Name">
-            <input type="email"    name="email"    required placeholder="Email">
-            <input type="password" name="password" required placeholder="Password">
+            <input type="text"     name="name"     required placeholder="Full Name" autocomplete="name">
+            <input type="email"    name="email"    required placeholder="Email"     autocomplete="email">
+            <input type="password" name="password" required placeholder="Password (min 8 chars)" minlength="8" autocomplete="new-password">
             <button type="submit">Register</button>
 
             <a href="login.php">Already have an account? Login</a>

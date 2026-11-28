@@ -3,7 +3,7 @@
  * Application Constants
  *
  * Central place for site-wide constants such as the site name,
- * base URL, asset paths, and currency symbol.
+ * base URL, asset paths, currency symbol, and validation allowlists.
  *
  * @package F1Store\Config
  */
@@ -32,3 +32,9 @@ define('ASSETS_IMAGES', 'assets/images');
 /* ------------------------------------------------------------------ */
 
 define('CURRENCY_SYMBOL', '₹');
+
+/* ------------------------------------------------------------------ */
+/*  Validation allowlists                                              */
+/* ------------------------------------------------------------------ */
+
+define('ALLOWED_SIZES', ['default', 's', 'm', 'l', 'xl']);

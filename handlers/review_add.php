@@ -2,39 +2,48 @@
 /**
  * Handler: Submit a Product Review
  *
- * Inserts a new review for a product. Requires the user to be
- * logged in (user_id is taken from the session).
- *
- * Expected POST params: product_id, rating, review.
+ * Verifies authentication, CSRF token, product existence, and rating bounds,
+ * then inserts the review via a prepared statement.
  *
  * @package F1Store\Handlers
  */
 
-require_once "../config/database.php";
-session_start();
+require_once '../config/bootstrap.php';
+require_once '../helpers/product_helper.php';
 
-if ($_SERVER["REQUEST_METHOD"] !== "POST") {
-    header("Location: ../index.php");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../index.php');
     exit();
 }
 
-/* Ensure the user is logged in */
-if (!isset($_SESSION["user_id"])) {
-    die("You must be logged in to submit a review.");
+requireLogin('../auth/login.php');
+verifyCsrfToken();
+
+$userId    = (int) $_SESSION['user_id'];
+$productId = (int) ($_POST['product_id'] ?? 0);
+$rating    = (int) ($_POST['rating'] ?? 0);
+$review    = trim((string) ($_POST['review'] ?? ''));
+
+if ($productId <= 0 || !fetchProductById($conn, $productId)) {
+    http_response_code(400);
+    die('Invalid product.');
 }
 
-$userId    = (int) $_SESSION["user_id"];
-$productId = (int) $_POST["product_id"];
-$rating    = (int) $_POST["rating"];
-$review    = $conn->real_escape_string(trim($_POST["review"]));
+if ($rating < 1 || $rating > 5 || $review === '' || mb_strlen($review) > 2000) {
+    http_response_code(400);
+    die('Please provide a rating between 1 and 5 and a review (max 2000 characters).');
+}
 
-$sql = "INSERT INTO reviews (user_id, product_id, rating, review)
-        VALUES ($userId, $productId, $rating, '$review')";
+$stmt = $conn->prepare('INSERT INTO reviews (user_id, product_id, rating, review) VALUES (?, ?, ?, ?)');
+$stmt->bind_param('iiis', $userId, $productId, $rating, $review);
 
-if ($conn->query($sql) === true) {
-    /* Redirect back to the product page */
-    header("Location: ../product.php?id=$productId");
+if ($stmt->execute()) {
+    $stmt->close();
+    header('Location: ../product.php?id=' . $productId);
     exit();
-} else {
-    echo "Error submitting review: " . $conn->error;
 }
+
+error_log('Review submission failed: ' . $stmt->error);
+$stmt->close();
+http_response_code(500);
+die('Unable to submit review. Please try again later.');

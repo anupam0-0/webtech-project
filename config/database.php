@@ -3,8 +3,8 @@
  * Database Configuration
  *
  * Establishes a MySQLi connection to the application database.
- * This file should be included once at the top of every entry-point
- * script that needs database access.
+ * Reads credentials from environment variables when available,
+ * falling back to local development defaults.
  *
  * @package F1Store\Config
  */
@@ -13,17 +13,23 @@
 /*  Database credentials                                               */
 /* ------------------------------------------------------------------ */
 
-$host = "localhost";
-$user = "root";
-$pass = "";
-$db   = "ecommerce";
+$host = getenv('DB_HOST') ?: 'localhost';
+$user = getenv('DB_USER') ?: 'root';
+$pass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
+$db   = getenv('DB_NAME') ?: 'ecommerce';
 
 /* ------------------------------------------------------------------ */
 /*  Create connection                                                  */
 /* ------------------------------------------------------------------ */
 
-$conn = mysqli_connect($host, $user, $pass, $db);
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
+try {
+    $conn = new mysqli($host, $user, $pass, $db);
+    $conn->set_charset('utf8mb4');
+} catch (mysqli_sql_exception $e) {
+    /* Log full details internally; never expose DB internals to users */
+    error_log('Database connection failed: ' . $e->getMessage());
+    http_response_code(500);
+    die('Service temporarily unavailable. Please try again later.');
 }

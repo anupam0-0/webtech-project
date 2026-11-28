@@ -2,33 +2,17 @@
 /**
  * Wishlist Page
  *
- * Displays all products the user has saved to their session wishlist.
- * Each item can be removed or opened on its product detail page
- * (where the user selects a size to add to cart).
+ * Displays all products saved to the user's session wishlist,
+ * fetched via prepared statements.
  *
  * @package F1Store\Pages
  */
 
-require_once "config/database.php";
-require_once "config/constants.php";
-session_start();
+require_once 'config/bootstrap.php';
+require_once 'helpers/product_helper.php';
 
-/* ------------------------------------------------------------------ */
-/*  Fetch wishlist products from the database                          */
-/* ------------------------------------------------------------------ */
-
-$wishlistIds = isset($_SESSION["wishlist"]) ? $_SESSION["wishlist"] : [];
-$products    = [];
-
-if (!empty($wishlistIds)) {
-    $ids    = implode(",", array_map('intval', $wishlistIds));
-    $sql    = "SELECT * FROM products WHERE id IN ($ids)";
-    $result = $conn->query($sql);
-
-    while ($row = $result->fetch_assoc()) {
-        $products[] = $row;
-    }
-}
+$wishlistIds = isset($_SESSION['wishlist']) && is_array($_SESSION['wishlist']) ? $_SESSION['wishlist'] : [];
+$products    = fetchProductsByIds($conn, $wishlistIds);
 ?>
 
 <!DOCTYPE html>
@@ -37,12 +21,12 @@ if (!empty($wishlistIds)) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wishlist — <?php echo SITE_NAME; ?></title>
+    <title>Wishlist — <?php echo e(SITE_NAME); ?></title>
     <link rel="stylesheet" href="assets/css/wishlist.css">
 </head>
 
 <body>
-    <?php include "includes/header.php"; ?>
+    <?php include 'includes/header.php'; ?>
 
     <div class="wishlist-container">
         <h2>Your Wishlist ❤️</h2>
@@ -55,18 +39,17 @@ if (!empty($wishlistIds)) {
             <ul class="wishlist-grid">
                 <?php foreach ($products as $product): ?>
                     <li class="wishlist-card">
-                        <img src="assets/images/merch/<?php echo $product["image"]; ?>"
-                             alt="<?php echo htmlspecialchars($product["name"]); ?>"
+                        <img src="assets/images/merch/<?php echo e($product['image']); ?>"
+                             alt="<?php echo e($product['name']); ?>"
                              class="wishlist-card__image">
 
                         <div class="wishlist-card__details">
-                            <span class="wishlist-card__name"><?php echo htmlspecialchars($product["name"]); ?></span>
-                            <span class="wishlist-card__price"><?php echo CURRENCY_SYMBOL . ' ' . $product["price"]; ?></span>
+                            <span class="wishlist-card__name"><?php echo e($product['name']); ?></span>
+                            <span class="wishlist-card__price"><?php echo e(CURRENCY_SYMBOL . ' ' . number_format((float) $product['price'], 2)); ?></span>
                         </div>
 
                         <div class="wishlist-card__actions">
-                            <!-- View / Add to Cart (redirects to product detail for size selection) -->
-                            <a href="product.php?id=<?php echo $product['id']; ?>" class="btn btn--select">
+                            <a href="product.php?id=<?php echo (int) $product['id']; ?>" class="btn btn--select">
                                 <svg xmlns="http://www.w3.org/2000/svg" height="16" viewBox="0 0 24 24"
                                      fill="none" stroke="currentColor" stroke-width="2"
                                      stroke-linecap="round" stroke-linejoin="round">
@@ -77,9 +60,9 @@ if (!empty($wishlistIds)) {
                                 Select
                             </a>
 
-                            <!-- Remove from wishlist -->
                             <form action="handlers/wishlist_remove.php" method="POST">
-                                <input type="hidden" name="product_id" value="<?php echo $product["id"]; ?>">
+                                <?php echo csrfField(); ?>
+                                <input type="hidden" name="product_id" value="<?php echo (int) $product['id']; ?>">
                                 <button type="submit" class="btn btn--remove">Remove</button>
                             </form>
                         </div>

@@ -3,26 +3,21 @@
  * User Dashboard — Order History
  *
  * Shows all past orders for the currently logged-in user,
- * sorted by most recent first. Also provides a logout button.
+ * fetched via a prepared statement, plus a CSRF-protected logout button.
  *
  * @package F1Store\Pages
  */
 
-require_once "config/database.php";
-require_once "config/constants.php";
-require_once "helpers/auth_helper.php";
-session_start();
+require_once 'config/bootstrap.php';
 
-/* Redirect to login if not authenticated */
-requireLogin();
+requireLogin('auth/login.php');
 
-/* ------------------------------------------------------------------ */
-/*  Fetch order history                                                */
-/* ------------------------------------------------------------------ */
-
-$userId = (int) $_SESSION["user_id"];
-$sql    = "SELECT * FROM orders WHERE user_id = $userId ORDER BY order_date DESC";
-$result = $conn->query($sql);
+$userId = (int) $_SESSION['user_id'];
+$stmt   = $conn->prepare('SELECT id, address, total_price, order_date FROM orders WHERE user_id = ? ORDER BY order_date DESC');
+$stmt->bind_param('i', $userId);
+$stmt->execute();
+$orders = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
 ?>
 
 <!DOCTYPE html>
@@ -31,24 +26,23 @@ $result = $conn->query($sql);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard — <?php echo SITE_NAME; ?></title>
+    <title>Dashboard — <?php echo e(SITE_NAME); ?></title>
     <link rel="stylesheet" href="assets/css/dashboard.css">
 </head>
 
 <body>
-    <?php include "includes/header.php"; ?>
+    <?php include 'includes/header.php'; ?>
 
     <main class="dashboard-page">
 
         <div class="dashboard-container">
             <h2>Order History 📜</h2>
 
-            <!-- Success message after order placement -->
-            <?php if (isset($_GET["order_success"])): ?>
+            <?php if (isset($_GET['order_success'])): ?>
                 <p class="alert alert--success">✅ Order placed successfully!</p>
             <?php endif; ?>
 
-            <?php if ($result->num_rows === 0): ?>
+            <?php if (empty($orders)): ?>
                 <p>No orders placed yet.</p>
             <?php else: ?>
                 <table class="order-table">
@@ -61,14 +55,14 @@ $result = $conn->query($sql);
                         </tr>
                     </thead>
                     <tbody>
-                        <?php while ($order = $result->fetch_assoc()): ?>
+                        <?php foreach ($orders as $order): ?>
                             <tr>
-                                <td>#<?php echo $order["id"]; ?></td>
-                                <td><?php echo htmlspecialchars($order["address"]); ?></td>
-                                <td><?php echo CURRENCY_SYMBOL . ' ' . $order["total_price"]; ?></td>
-                                <td><?php echo $order["order_date"]; ?></td>
+                                <td>#<?php echo (int) $order['id']; ?></td>
+                                <td><?php echo e($order['address']); ?></td>
+                                <td><?php echo e(CURRENCY_SYMBOL . ' ' . number_format((float) $order['total_price'], 2)); ?></td>
+                                <td><?php echo e($order['order_date']); ?></td>
                             </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
             <?php endif; ?>
@@ -77,6 +71,7 @@ $result = $conn->query($sql);
         <!-- Logout -->
         <div class="logout-container">
             <form action="auth/logout.php" method="POST">
+                <?php echo csrfField(); ?>
                 <button type="submit" class="btn btn--logout">Logout</button>
             </form>
         </div>

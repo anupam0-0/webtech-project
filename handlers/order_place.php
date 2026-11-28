@@ -2,93 +2,87 @@
 /**
  * Handler: Place an Order
  *
- * Processes the checkout form submission:
- *   1. Validates authentication and cart contents.
- *   2. Calculates the total price from current DB prices.
- *   3. Inserts a row into `orders`.
- *   4. Inserts rows into `order_items` for each line item.
- *   5. Clears the session cart.
- *   6. Redirects to the dashboard with a success flag.
+ * Processes the checkout form submission inside a database transaction:
+ *   1. Verifies authentication and CSRF token.
+ *   2. Validates shipping address and cart contents.
+ *   3. Fetches authoritative prices from the DB via prepared statements.
+ *   4. Inserts `orders` and `order_items` atomically.
+ *   5. Clears the session cart and redirects to the dashboard.
  *
  * @package F1Store\Handlers
  */
 
-require_once "../config/database.php";
-require_once "../helpers/auth_helper.php";
-session_start();
+require_once '../config/bootstrap.php';
+require_once '../helpers/cart_helper.php';
 
-/* Ensure the user is logged in */
-requireLogin("../auth/login.php");
+requireLogin('../auth/login.php');
 
-/* Only accept POST requests with an address */
-if ($_SERVER["REQUEST_METHOD"] !== "POST" || !isset($_POST["address"])) {
-    die("Invalid request.");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    die('Invalid request method.');
 }
 
-$userId  = (int) $_SESSION["user_id"];
-$address = $conn->real_escape_string(trim($_POST["address"]));
+verifyCsrfToken();
 
-/* ------------------------------------------------------------------ */
-/*  Retrieve cart items                                                 */
-/* ------------------------------------------------------------------ */
+$userId  = (int) $_SESSION['user_id'];
+$address = trim((string) ($_POST['address'] ?? ''));
 
-$cartItems = isset($_SESSION["cart"]) ? $_SESSION["cart"] : [];
-
-if (empty($cartItems)) {
-    die("Your cart is empty.");
+if ($address === '' || mb_strlen($address) > 255) {
+    http_response_code(400);
+    die('Please provide a valid shipping address (max 255 characters).');
 }
 
 /* ------------------------------------------------------------------ */
-/*  Calculate totals from current DB prices                            */
+/*  Fetch authoritative product records for the cart                   */
 /* ------------------------------------------------------------------ */
 
-$totalPrice    = 0;
-$lineItems     = [];   // Collected for bulk insert
+$cartProducts = getCartProducts($conn);
 
-foreach ($cartItems as $key => $item) {
-    $parts     = explode("_", $key);
-    $productId = (int) $parts[0];
-    $size      = $parts[1];
-    $quantity  = (int) $item["quantity"];
+if (empty($cartProducts)) {
+    http_response_code(400);
+    die('Your cart is empty.');
+}
 
-    $result = $conn->query("SELECT price FROM products WHERE id = $productId");
+$totalPrice = calculateCartTotal($cartProducts);
 
-    if ($row = $result->fetch_assoc()) {
-        $price      = (float) $row["price"];
-        $totalPrice += $price * $quantity;
-        $lineItems[] = [
-            "product_id" => $productId,
-            "size"       => $size,
-            "quantity"   => $quantity,
-            "price"      => $price,
-        ];
+/* ------------------------------------------------------------------ */
+/*  Persist order & line items atomically in a transaction             */
+/* ------------------------------------------------------------------ */
+
+try {
+    $conn->begin_transaction();
+
+    $orderStmt = $conn->prepare('INSERT INTO orders (user_id, address, total_price) VALUES (?, ?, ?)');
+    $orderStmt->bind_param('isd', $userId, $address, $totalPrice);
+    $orderStmt->execute();
+    $orderId = (int) $conn->insert_id;
+    $orderStmt->close();
+
+    $itemStmt = $conn->prepare(
+        'INSERT INTO order_items (order_id, product_id, size, quantity, price) VALUES (?, ?, ?, ?, ?)'
+    );
+
+    foreach ($cartProducts as $item) {
+        $productId = (int) $item['id'];
+        $size      = isValidSize((string) $item['size']) ? (string) $item['size'] : 'default';
+        $quantity  = (int) $item['quantity'];
+        $price     = (float) $item['price'];
+
+        $itemStmt->bind_param('iisid', $orderId, $productId, $size, $quantity, $price);
+        $itemStmt->execute();
     }
-}
+    $itemStmt->close();
 
-/* ------------------------------------------------------------------ */
-/*  Persist the order                                                  */
-/* ------------------------------------------------------------------ */
+    $conn->commit();
 
-$orderSql = "INSERT INTO orders (user_id, address, total_price)
-             VALUES ($userId, '$address', $totalPrice)";
+    /* Clear the cart only after the transaction commits */
+    unset($_SESSION['cart']);
 
-if ($conn->query($orderSql) === true) {
-    $orderId = $conn->insert_id;
-
-    /* Insert each line item */
-    foreach ($lineItems as $item) {
-        $escapedSize = $conn->real_escape_string($item["size"]);
-        $conn->query(
-            "INSERT INTO order_items (order_id, product_id, size, quantity, price)
-             VALUES ($orderId, {$item['product_id']}, '$escapedSize', {$item['quantity']}, {$item['price']})"
-        );
-    }
-
-    /* Clear the cart after successful order */
-    unset($_SESSION["cart"]);
-
-    header("Location: ../dashboard.php?order_success=1");
+    header('Location: ../dashboard.php?order_success=1');
     exit();
-} else {
-    echo "Error placing order: " . $conn->error;
+} catch (Throwable $e) {
+    $conn->rollback();
+    error_log('Order placement failed: ' . $e->getMessage());
+    http_response_code(500);
+    die('Unable to place your order right now. Please try again.');
 }
